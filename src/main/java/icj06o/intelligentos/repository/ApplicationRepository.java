@@ -1,0 +1,7 @@
+package icj06o.intelligentos.repository;
+
+import icj06o.intelligentos.model.Application;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface ApplicationRepository extends JpaRepository<Application, Long> {
+}
