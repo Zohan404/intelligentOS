@@ -1,5 +1,7 @@
 package icj06o.intelligentos;
 
+import icj06o.intelligentos.llm.CommandContext;
+import icj06o.intelligentos.llm.CommandInterpretation;
 import icj06o.intelligentos.model.*;
 import icj06o.intelligentos.service.*;
 import org.springframework.boot.CommandLineRunner;
@@ -7,9 +9,8 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.core.annotation.Order;
 
-import java.util.List;
-import java.util.Optional;
-import java.util.Scanner;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @SpringBootApplication
 @Order(2)
@@ -20,6 +21,7 @@ public class IntelligentOsApplication implements CommandLineRunner {
     private final MenuService menuService;
     private final MenuApplicationService menuApplicationService;
     private final ApplicationService applicationService;
+    private final LLMService llmService;
 
     private Family family;
     private User user;
@@ -31,13 +33,15 @@ public class IntelligentOsApplication implements CommandLineRunner {
                                     UserService userService,
                                     MenuService menuService,
                                     MenuApplicationService menuApplicationService,
-                                    ApplicationService applicationService) {
+                                    ApplicationService applicationService,
+                                    LLMService llmService) {
         this.scanner = new Scanner(System.in);
         this.familyService = familyService;
         this.userService = userService;
         this.menuService = menuService;
         this.menuApplicationService = menuApplicationService;
         this.applicationService = applicationService;
+        this.llmService = llmService;
     }
 
     public static void main(String[] args) {
@@ -56,6 +60,7 @@ public class IntelligentOsApplication implements CommandLineRunner {
         while (true) {
             drawCommands();
             drawMenuSystem();
+            System.out.println("Írja be a parancsot természetes nyelven, vagy hagyományos formátumban!");
             command = scanner.nextLine();
 
             if ("exit".equalsIgnoreCase(command)) {
@@ -91,7 +96,7 @@ public class IntelligentOsApplication implements CommandLineRunner {
                 break;
             }
 
-            handleCommand(command);
+            handleIntelligentCommand(command);
         }
 
         scanner.close();
@@ -133,6 +138,23 @@ public class IntelligentOsApplication implements CommandLineRunner {
         return users.get(Integer.parseInt(command) - 1);
     }
 
+    private void handleIntelligentCommand(String userInput) {
+        if (userInput.contains("-") && !userInput.contains(" ")) {
+            handleCommand(userInput);
+            return;
+        }
+
+        CommandContext context = buildCommandContext();
+        CommandInterpretation interpretation = llmService.interpretation(userInput, context);
+
+        if (interpretation.getCommand().equals("unknown")) {
+            System.out.println("A parancs nem érthető. Kérem próbálja újra, vagy használja a hagyományos módszert!");
+            return;
+        }
+
+        executeInterpretedCommand(interpretation);
+    }
+
     private void handleCommand(String command) {
         String[] commandParts = command.split("-");
         switch (commandParts[0].toLowerCase() + "-" + commandParts[1].toLowerCase()) {
@@ -157,6 +179,9 @@ public class IntelligentOsApplication implements CommandLineRunner {
             case "select-folder":
                 selectFolder(commandParts);
                 break;
+            case "new-folder":
+                newFolder(commandParts);
+                break;
             case "delete-folder":
                 deleteFolder(commandParts);
                 break;
@@ -180,6 +205,101 @@ public class IntelligentOsApplication implements CommandLineRunner {
                 break;
             default:
                 System.out.println("Ismeretlen parancs: " + command);
+        }
+    }
+
+    private CommandContext buildCommandContext() {
+        List<String> commands = new ArrayList<>();
+        commands.add("change-familyname-(name)");
+        commands.add("add-user-(name)");
+        commands.add("change-profilename-(name)");
+        commands.add("change-background-(name)");
+        commands.add("change-view-(type)");
+        commands.add("change-foldername-(name)");
+        commands.add("select-folder-(id)");
+        commands.add("new-folder-(name)");
+        commands.add("delete-folder-(id)");
+        commands.add("change-icon-(id)-(name)");
+        commands.add("run-app-(id)");
+        commands.add("close-app-(id)");
+        commands.add("move-app-(id)");
+        commands.add("delete-app-(appid)-(folderid)");
+        commands.add("app-store");
+
+        List<MenuApplication> apps = menuApplicationService.getMenuApplicationsByParent(menu);
+        List<String> appNames = apps
+                .stream()
+                .map(app -> app.getApplication().getName())
+                .toList();
+
+        List<Menu> menus = menuService.getMenusByParent(menu.getId());
+        List<String> menuNames = menus
+                .stream()
+                .map(Menu::getName)
+                .toList();
+
+        return new CommandContext(menu.getName(), user.getRole(), commands, appNames, menuNames);
+    }
+
+    private void executeInterpretedCommand(CommandInterpretation interpretation) {
+        List<String> paramList = new ArrayList<>
+                (List.of(interpretation.getCommand().toLowerCase().split("-")));
+
+        if (interpretation.getParameters() != null) {
+            for (String param : interpretation.getParameters()) {
+                if (param != null) {
+                    paramList.add(param);
+                }
+            }
+        }
+
+        String[] params = paramList.toArray(new String[0]);
+
+        switch (interpretation.getCommand().toLowerCase()) {
+            case "change-familyname":
+                changeFamilyName(params);
+                break;
+            case "add-user":
+                addUser(params);
+                break;
+            case "change-profilename":
+                changeProfileName(params);
+                break;
+            case "change-background":
+                changeBackground(params);
+                break;
+            case "change-view":
+                changeView(params);
+                break;
+            case "change-foldername":
+                changeFolderName(params);
+                break;
+            case "select-folder":
+                selectFolder(params);
+                break;
+            case "new-folder":
+                newFolder(params);
+                break;
+            case "delete-folder":
+                deleteFolder(params);
+                break;
+            case "run-app":
+                runApp(params);
+                break;
+            case "close-app":
+                closeApp(params);
+                break;
+            case "delete-app":
+                deleteApp(params);
+                break;
+            case "move-app":
+                moveApp(params);
+                break;
+            case "app-store":
+                downloadApp();
+                break;
+            default:
+                System.out.println("Ismeretlen parancs.");
         }
     }
 
@@ -277,6 +397,17 @@ public class IntelligentOsApplication implements CommandLineRunner {
             }
         } catch (Exception ex) {
             System.out.println("Mappa megnyitásánál hibába ütköztünk!");
+        }
+    }
+
+    private void newFolder(String[] commandParts) {
+        System.out.println("Mappa létrehozása...");
+
+        try {
+            menuService.createMenu(new Menu(commandParts[2], View.DASHES, menu));
+            System.out.println("Mappa létrehozva!");
+        } catch (Exception ex) {
+            System.out.println("Mappa létrehozásánál hibába ütköztünk!");
         }
     }
 
