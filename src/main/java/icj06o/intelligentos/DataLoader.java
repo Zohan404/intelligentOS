@@ -27,7 +27,6 @@ public class DataLoader implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        System.out.println("kezd");
         Application app1 = applicationService.createApplication(new Application("Receptek app"));
         Application app2 = applicationService.createApplication(new Application("GPS"));
         Application app3 = applicationService.createApplication(new Application("Játékok app"));
@@ -41,6 +40,5 @@ public class DataLoader implements CommandLineRunner {
 
         menuApplicationService.createMenuApplication(new MenuApplication(menu1, app1));
         menuApplicationService.createMenuApplication(new MenuApplication(mainMenu, app2));
-        System.out.println("vege");
     }
 }
